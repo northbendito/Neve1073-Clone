@@ -1,20 +1,12 @@
 #pragma once
 
-#include <juce_gui_basics/juce_gui_basics.h>
+#include <JuceHeader.h>
 #include "PluginProcessor.h"
-
-class MarconiLookAndFeel : public juce::LookAndFeel_V4
-{
-public:
-    void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
-                           float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
-                           juce::Slider& slider) override;
-};
 
 class Console1073AudioProcessorEditor : public juce::AudioProcessorEditor
 {
 public:
-    Console1073AudioProcessorEditor (Console1073AudioProcessor&);
+    explicit Console1073AudioProcessorEditor (Console1073AudioProcessor&);
     ~Console1073AudioProcessorEditor() override;
 
     void paint (juce::Graphics&) override;
@@ -22,23 +14,41 @@ public:
 
 private:
     Console1073AudioProcessor& audioProcessor;
-    MarconiLookAndFeel marconiLNF;
 
-    juce::Slider preampSlider, lowGainSlider, midGainSlider, highGainSlider, outputSlider;
-    juce::ComboBox hpfBox, lowFreqBox, midFreqBox;
-    juce::ToggleButton eqBypassButton { "EQ IN" };
+    juce::Slider preampKnob;
+    juce::Slider highGainKnob;
+    juce::ComboBox midFreqBox;
+    juce::Slider midGainKnob;
+    juce::ComboBox lowFreqBox;
+    juce::Slider lowGainKnob;
+    juce::ComboBox hpfBox;
+    juce::Slider faderSlider;
+    juce::Slider outputKnob;
 
-    juce::Label preampLabel, hpfLabel, lowLabel, midLabel, highLabel, outputLabel;
+    juce::TextButton eqlButton { "EQL" };
+    juce::TextButton phaseButton { "PHASE" };
+    juce::TextButton powerButton { "ON" };
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
-    std::unique_ptr<SliderAttachment> preampAtt, lowGainAtt, midGainAtt, highGainAtt, outputAtt;
-    std::unique_ptr<ComboAttachment>  hpfAtt, lowFreqAtt, midFreqAtt;
-    std::unique_ptr<ButtonAttachment> eqBypassAtt;
+    std::unique_ptr<SliderAttachment> preampAttach;
+    std::unique_ptr<SliderAttachment> highGainAttach;
+    std::unique_ptr<ComboAttachment>  midFreqAttach;
+    std::unique_ptr<SliderAttachment> midGainAttach;
+    std::unique_ptr<ComboAttachment>  lowFreqAttach;
+    std::unique_ptr<SliderAttachment> lowGainAttach;
+    std::unique_ptr<ComboAttachment>  hpfAttach;
+    std::unique_ptr<SliderAttachment> faderAttach;
+    std::unique_ptr<SliderAttachment> outputAttach;
 
-    void setupRotary (juce::Slider& slider, juce::Label& label, const juce::String& text, juce::Colour knobColour);
+    std::unique_ptr<ButtonAttachment> eqlAttach;
+    std::unique_ptr<ButtonAttachment> phaseAttach;
+    std::unique_ptr<ButtonAttachment> powerAttach;
+
+    void drawPanelSections (juce::Graphics& g, juce::Rectangle<float> bounds);
+    void drawRotaryStyle (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour capColour);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Console1073AudioProcessorEditor)
 };
