@@ -1,172 +1,151 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-void MarconiLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
-                                           float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
-                                           juce::Slider& slider)
-{
-    auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (6.0f);
-    auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
-    auto toAngle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
-    auto centre = bounds.getCentre();
-
-    auto knobColour = slider.findColour (juce::Slider::rotarySliderFillColourId);
-
-    // Sombra base
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillEllipse (centre.x - radius + 2.0f, centre.y - radius + 3.0f, radius * 2.0f, radius * 2.0f);
-
-    // Cuerpo de la perilla estilo Marconi
-    g.setColour (knobColour);
-    g.fillEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f);
-
-    // Borde metálico
-    g.setColour (juce::Colour (0xffd0d5dd));
-    g.drawEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 1.5f);
-
-    // Tapa central plateada
-    float capRadius = radius * 0.42f;
-    g.setColour (juce::Colour (0xff98a2b3));
-    g.fillEllipse (centre.x - capRadius, centre.y - capRadius, capRadius * 2.0f, capRadius * 2.0f);
-
-    // Línea indicadora blanca
-    juce::Path p;
-    float pointerLength = radius * 0.88f;
-    float pointerThickness = 3.0f;
-    p.addRectangle (-pointerThickness * 0.5f, -pointerLength, pointerThickness, pointerLength * 0.65f);
-    p.applyTransform (juce::AffineTransform::rotation (toAngle).translated (centre.x, centre.y));
-
-    g.setColour (juce::Colours::white);
-    g.fillPath (p);
-}
-
 Console1073AudioProcessorEditor::Console1073AudioProcessorEditor (Console1073AudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p)
 {
-    setLookAndFeel (&marconiLNF);
-
-    // Perillas estilo Neve clásico (Rojo = Previo, Azul = EQ, Gris = Output)
-    setupRotary (preampSlider,   preampLabel, "PREAMP",     juce::Colour (0xffb42318));
-    setupRotary (lowGainSlider,  lowLabel,    "LOW SHELF",  juce::Colour (0xff1d4ed8));
-    setupRotary (midGainSlider,  midLabel,    "MID BELL",   juce::Colour (0xff1d4ed8));
-    setupRotary (highGainSlider, highLabel,   "HIGH 12kHz", juce::Colour (0xff1d4ed8));
-    setupRotary (outputSlider,   outputLabel, "OUTPUT",     juce::Colour (0xff344054));
-
-    // Selectores de frecuencia
-    hpfBox.addItemList ({ "HPF: Off", "50 Hz", "80 Hz", "160 Hz", "300 Hz" }, 1);
-    lowFreqBox.addItemList ({ "35 Hz", "60 Hz", "110 Hz", "220 Hz" }, 1);
-    midFreqBox.addItemList ({ "360 Hz", "700 Hz", "1.6 kHz", "3.2 kHz", "4.8 kHz", "7.2 kHz" }, 1);
-
-    for (auto* box : { &hpfBox, &lowFreqBox, &midFreqBox })
+    auto setupKnob = [this] (juce::Slider& s, bool linearVertical = false)
     {
-        box->setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff1f2937));
-        box->setColour (juce::ComboBox::textColourId, juce::Colours::white);
-        box->setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff4b5563));
-        addAndMakeVisible (box);
-    }
+        s.setSliderStyle (linearVertical ? juce::Slider::LinearVertical : juce::Slider::RotaryHorizontalVerticalDrag);
+        s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        addAndMakeVisible (s);
+    };
 
-    hpfLabel.setText ("HIGH PASS", juce::dontSendNotification);
-    hpfLabel.setJustificationType (juce::Justification::centred);
-    hpfLabel.setColour (juce::Label::textColourId, juce::Colour (0xffe5e7eb));
-    hpfLabel.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    addAndMakeVisible (hpfLabel);
+    setupKnob (preampKnob);
+    setupKnob (highGainKnob);
+    setupKnob (midGainKnob);
+    setupKnob (lowGainKnob);
+    setupKnob (faderSlider, true);
+    setupKnob (outputKnob);
 
-    eqBypassButton.setColour (juce::ToggleButton::textColourId, juce::Colours::white);
-    eqBypassButton.setColour (juce::ToggleButton::tickColourId, juce::Colour (0xffef4444));
-    addAndMakeVisible (eqBypassButton);
+    auto setupCombo = [this] (juce::ComboBox& c, const juce::StringArray& items)
+    {
+        c.addItemList (items, 1);
+        c.setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (c);
+    };
 
-    // Enlaces APVTS
-    preampAtt   = std::make_unique<SliderAttachment> (audioProcessor.apvts, "preamp", preampSlider);
-    lowGainAtt  = std::make_unique<SliderAttachment> (audioProcessor.apvts, "lowGain", lowGainSlider);
-    midGainAtt  = std::make_unique<SliderAttachment> (audioProcessor.apvts, "midGain", midGainSlider);
-    highGainAtt = std::make_unique<SliderAttachment> (audioProcessor.apvts, "highGain", highGainSlider);
-    outputAtt   = std::make_unique<SliderAttachment> (audioProcessor.apvts, "output", outputSlider);
+    setupCombo (hpfBox,     { "Off", "50 Hz", "80 Hz", "160 Hz", "300 Hz" });
+    setupCombo (lowFreqBox, { "35 Hz", "60 Hz", "110 Hz", "220 Hz" });
+    setupCombo (midFreqBox, { "360 Hz", "700 Hz", "1.6 kHz", "3.2 kHz", "4.8 kHz", "7.2 kHz" });
 
-    hpfAtt      = std::make_unique<ComboAttachment> (audioProcessor.apvts, "hpf", hpfBox);
-    lowFreqAtt  = std::make_unique<ComboAttachment> (audioProcessor.apvts, "lowFreq", lowFreqBox);
-    midFreqAtt  = std::make_unique<ComboAttachment> (audioProcessor.apvts, "midFreq", midFreqBox);
-    eqBypassAtt = std::make_unique<ButtonAttachment> (audioProcessor.apvts, "eqBypass", eqBypassButton);
+    eqlButton.setClickingTogglesState (true);
+    phaseButton.setClickingTogglesState (true);
+    powerButton.setClickingTogglesState (true);
+    addAndMakeVisible (eqlButton);
+    addAndMakeVisible (phaseButton);
+    addAndMakeVisible (powerButton);
 
-    setSize (780, 290);
+    auto& apvts = audioProcessor.apvts;
+    preampAttach   = std::make_unique<SliderAttachment> (apvts, "preamp",   preampKnob);
+    highGainAttach = std::make_unique<SliderAttachment> (apvts, "highGain", highGainKnob);
+    lowGainAttach  = std::make_unique<SliderAttachment> (apvts, "lowGain",  lowGainKnob);
+    midGainAttach  = std::make_unique<SliderAttachment> (apvts, "midGain",  midGainKnob);
+    outputAttach   = std::make_unique<SliderAttachment> (apvts, "output",   outputKnob);
+    faderAttach    = std::make_unique<SliderAttachment> (apvts, "output",   faderSlider);
+
+    hpfAttach      = std::make_unique<ComboAttachment>  (apvts, "hpf",      hpfBox);
+    lowFreqAttach  = std::make_unique<ComboAttachment>  (apvts, "lowFreq",  lowFreqBox);
+    midFreqAttach  = std::make_unique<ComboAttachment>  (apvts, "midFreq",  midFreqBox);
+
+    eqlAttach      = std::make_unique<ButtonAttachment> (apvts, "eqBypass", eqlButton);
+
+    if (apvts.getParameter ("phase") != nullptr)
+        phaseAttach = std::make_unique<ButtonAttachment> (apvts, "phase", phaseButton);
+
+    if (apvts.getParameter ("power") != nullptr)
+        powerAttach = std::make_unique<ButtonAttachment> (apvts, "power", powerButton);
+
+    setSize (380, 740);
 }
 
-Console1073AudioProcessorEditor::~Console1073AudioProcessorEditor()
+Console1073AudioProcessorEditor::~Console1073AudioProcessorEditor() {}
+
+void Console1073AudioProcessorEditor::drawRotaryStyle (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour capColour)
 {
-    setLookAndFeel (nullptr);
+    g.setColour (juce::Colour (0xff1a1d21));
+    g.fillEllipse (area);
+    g.setColour (capColour);
+    g.fillEllipse (area.reduced (area.getWidth() * 0.22f));
+    g.setColour (juce::Colours::white.withAlpha (0.85f));
+    g.drawLine (area.getCentreX(), area.getCentreY(), area.getCentreX(), area.getY() + area.getHeight() * 0.14f, 2.2f);
 }
 
-void Console1073AudioProcessorEditor::setupRotary (juce::Slider& slider, juce::Label& label,
-                                                  const juce::String& text, juce::Colour knobColour)
+void Console1073AudioProcessorEditor::drawPanelSections (juce::Graphics& g, juce::Rectangle<float> bounds)
 {
-    slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 64, 20);
-    slider.setColour (juce::Slider::rotarySliderFillColourId, knobColour);
-    slider.setColour (juce::Slider::textBoxTextColourId, juce::Colours::white);
-    slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    addAndMakeVisible (slider);
+    // Marco de madera cálida exterior
+    juce::ColourGradient woodGrad (juce::Colour (0xffc89b66), bounds.getTopLeft(),
+                                   juce::Colour (0xff8c6239), bounds.getBottomRight(), false);
+    g.setGradientFill (woodGrad);
+    g.fillRect (bounds);
+    g.setColour (juce::Colour (0xff4a3118));
+    g.drawRect (bounds, 3.0f);
 
-    label.setText (text, juce::dontSendNotification);
-    label.setJustificationType (juce::Justification::centred);
-    label.setColour (juce::Label::textColourId, juce::Colour (0xffe5e7eb));
-    label.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-    addAndMakeVisible (label);
+    auto inner = bounds.reduced (24.0f);
+    auto leftPanel  = inner.removeFromLeft (inner.getWidth() * 0.52f).reduced (4.0f);
+    auto rightPanel = inner.reduced (4.0f);
+
+    // Panel izquierdo azul oscuro estilo 1073
+    g.setColour (juce::Colour (0xff243444));
+    g.fillRoundedRectangle (leftPanel, 4.0f);
+
+    // Panel derecho plateado cepillado
+    juce::ColourGradient silverGrad (juce::Colour (0xffe2e5e9), rightPanel.getTopLeft(),
+                                     juce::Colour (0xffadb4bc), rightPanel.getBottomLeft(), false);
+    g.setGradientFill (silverGrad);
+    g.fillRoundedRectangle (rightPanel, 4.0f);
+
+    // Etiquetas superiores
+    g.setColour (juce::Colours::white.withAlpha (0.9f));
+    g.setFont (juce::Font (13.0f, juce::Font::bold));
+    g.drawText ("PREAMP / EQ", leftPanel.removeFromTop (28.0f), juce::Justification::centred);
+    g.drawText ("1073", leftPanel.removeFromBottom (24.0f), juce::Justification::centred);
+
+    g.setColour (juce::Colour (0xff202428));
+    g.drawText ("UAD STYLE RACK", rightPanel.removeFromTop (28.0f), juce::Justification::centred);
+    g.drawText ("POWER", rightPanel.removeFromBottom (24.0f), juce::Justification::centred);
 }
 
 void Console1073AudioProcessorEditor::paint (juce::Graphics& g)
 {
-    // Chasis azul grisáceo clásico Neve 1073
-    g.fillAll (juce::Colour (0xff2b3a4a));
+    auto full = getLocalBounds().toFloat();
+    drawPanelSections (g, full);
 
-    // Marco metálico exterior
-    g.setColour (juce::Colour (0xff1a242f));
-    g.drawRect (getLocalBounds(), 4);
-
-    // Barra superior de marca
-    g.setColour (juce::Colour (0xff1e293b));
-    g.fillRect (4, 4, getWidth() - 8, 42);
-
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (18.0f, juce::Font::bold));
-    g.drawText ("CONSOLE 1073  |  CLASS-A PREAMP & INDUCTOR EQ", 20, 10, 520, 30, juce::Justification::centredLeft);
-
-    // Líneas divisoras de sección
-    g.setColour (juce::Colour (0xff475569));
-    g.drawLine (145.0f, 55.0f, 145.0f, 270.0f, 1.5f);
-    g.drawLine (635.0f, 55.0f, 635.0f, 270.0f, 1.5f);
+    // Acentos visuales sobre las perillas principales
+    drawRotaryStyle (g, preampKnob.getBounds().toFloat(),   juce::Colour (0xff8e2424));
+    drawRotaryStyle (g, highGainKnob.getBounds().toFloat(), juce::Colour (0xff9aa2ab));
+    drawRotaryStyle (g, midGainKnob.getBounds().toFloat(),  juce::Colour (0xff9aa2ab));
+    drawRotaryStyle (g, lowGainKnob.getBounds().toFloat(),  juce::Colour (0xff9aa2ab));
+    drawRotaryStyle (g, outputKnob.getBounds().toFloat(),   juce::Colour (0xff2b2f36));
 }
 
 void Console1073AudioProcessorEditor::resized()
 {
-    int topY = 60;
-    int colW = 120;
+    auto area = getLocalBounds().reduced (30);
+    auto leftArea  = area.removeFromLeft (area.getWidth() * 0.52f).reduced (10);
+    auto rightArea = area.reduced (12);
 
-    // Botón Bypass EQ en la cabecera (nota: parameter false = EQ activo, true = bypass)
-    eqBypassButton.setButtonText ("BYPASS EQ");
-    eqBypassButton.setBounds (getWidth() - 120, 12, 105, 26);
+    preampKnob.setBounds   (leftArea.removeFromTop (96).withSizeKeepingCentre (74, 74));
+    highGainKnob.setBounds (leftArea.removeFromTop (92).withSizeKeepingCentre (66, 66));
 
-    // Sección 1: Preamp
-    preampLabel.setBounds (15, topY, colW, 20);
-    preampSlider.setBounds (15, topY + 25, colW, 115);
+    auto midRow = leftArea.removeFromTop (96);
+    midGainKnob.setBounds (midRow.removeFromLeft (midRow.getWidth() * 0.55f).withSizeKeepingCentre (66, 66));
+    midFreqBox.setBounds  (midRow.withSizeKeepingCentre (76, 26));
 
-    // Sección 2: HPF
-    hpfLabel.setBounds (155, topY, 105, 20);
-    hpfBox.setBounds (160, topY + 65, 95, 28);
+    auto lowRow = leftArea.removeFromTop (96);
+    lowGainKnob.setBounds (lowRow.removeFromLeft (lowRow.getWidth() * 0.55f).withSizeKeepingCentre (66, 66));
+    lowFreqBox.setBounds  (lowRow.withSizeKeepingCentre (76, 26));
 
-    // Sección 3: Low Shelf
-    lowLabel.setBounds (275, topY, colW, 20);
-    lowGainSlider.setBounds (275, topY + 25, colW, 115);
-    lowFreqBox.setBounds (290, topY + 150, 90, 26);
+    auto hpfRow = leftArea.removeFromTop (92);
+    hpfBox.setBounds      (hpfRow.withSizeKeepingCentre (110, 28));
 
-    // Sección 4: Mid Bell
-    midLabel.setBounds (400, topY, colW, 20);
-    midGainSlider.setBounds (400, topY + 25, colW, 115);
-    midFreqBox.setBounds (415, topY + 150, 90, 26);
+    auto btnRow = leftArea.removeFromTop (44);
+    eqlButton.setBounds   (btnRow.removeFromLeft (btnRow.getWidth() * 0.5f).reduced (4));
+    phaseButton.setBounds (btnRow.reduced (4));
 
-    // Sección 5: High Shelf 12kHz
-    highLabel.setBounds (520, topY, 110, 20);
-    highGainSlider.setBounds (520, topY + 25, 110, 115);
+    auto bottomRight = rightArea.removeFromBottom (105);
+    outputKnob.setBounds  (bottomRight.removeFromTop (64).withSizeKeepingCentre (54, 54));
+    powerButton.setBounds (bottomRight.withSizeKeepingCentre (70, 26));
 
-    // Sección 6: Output
-    outputLabel.setBounds (645, topY, colW, 20);
-    outputSlider.setBounds (645, topY + 25, colW, 115);
+    faderSlider.setBounds (rightArea.reduced (16, 12));
 }
