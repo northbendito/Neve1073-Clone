@@ -110,12 +110,19 @@ bool Console1073AudioProcessor::isBusesLayoutSupported (const BusesLayout& layou
     return layouts.getMainOutputChannelSet() == layouts.getMainInputChannelSet();
 }
 
+static float readParam (const juce::AudioProcessorValueTreeState& state, const juce::String& id, float fallback)
+{
+    if (auto* p = state.getRawParameterValue (id))
+        return p->load (std::memory_order_relaxed);
+    return fallback;
+}
+
 void Console1073AudioProcessor::updateFilters()
 {
     // 1. HPF (18 dB/oct escalonado)
-    int hpfIndex = static_cast<int> (*apvts.getRawParameterValue ("hpf"));
+    int hpfIndex = static_cast<int> (readParam (apvts, "hpf", 0.0f));
     const float hpfFreqs[] = { 10.0f, 50.0f, 80.0f, 160.0f, 300.0f };
-    float hpfFreq = hpfFreqs[hpfIndex];
+    float hpfFreq = hpfFreqs[juce::jlimit (0, 4, hpfIndex)];
 
     if (hpfIndex > 0)
     {
@@ -125,22 +132,22 @@ void Console1073AudioProcessor::updateFilters()
     }
 
     // 2. Low Shelf
-    int lowIndex = static_cast<int> (*apvts.getRawParameterValue ("lowFreq"));
+    int lowIndex = static_cast<int> (readParam (apvts, "lowFreq", 1.0f));
     const float lowFreqs[] = { 35.0f, 60.0f, 110.0f, 220.0f };
-    float lowGainDb = *apvts.getRawParameterValue ("lowGain");
+    float lowGainDb = readParam (apvts, "lowGain", 0.0f);
     *lowShelfFilter.state = *juce::dsp::IIR::Coefficients<float>::makeLowShelf (
-        currentSampleRate, lowFreqs[lowIndex], 0.62f, juce::Decibels::decibelsToGain (lowGainDb));
+        currentSampleRate, lowFreqs[juce::jlimit (0, 3, lowIndex)], 0.62f, juce::Decibels::decibelsToGain (lowGainDb));
 
     // 3. Mid Bell con Q Proporcional
-    int midIndex = static_cast<int> (*apvts.getRawParameterValue ("midFreq"));
+    int midIndex = static_cast<int> (readParam (apvts, "midFreq", 3.0f));
     const float midFreqs[] = { 360.0f, 700.0f, 1600.0f, 3200.0f, 4800.0f, 7200.0f };
-    float midGainDb = *apvts.getRawParameterValue ("midGain");
+    float midGainDb = readParam (apvts, "midGain", 0.0f);
     float proportionalQ = 0.65f + (0.11f * std::abs (midGainDb));
     *midBellFilter.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (
-        currentSampleRate, midFreqs[midIndex], proportionalQ, juce::Decibels::decibelsToGain (midGainDb));
+        currentSampleRate, midFreqs[juce::jlimit (0, 5, midIndex)], proportionalQ, juce::Decibels::decibelsToGain (midGainDb));
 
     // 4. High Shelf fijo en 12 kHz (curva ancha y sedosa)
-    float highGainDb = *apvts.getRawParameterValue ("highGain");
+    float highGainDb = readParam (apvts, "highGain", 0.0f);
     *highShelfFilter.state = *juce::dsp::IIR::Coefficients<float>::makeHighShelf (
         currentSampleRate, 12000.0f, 0.56f, juce::Decibels::decibelsToGain (highGainDb));
 }
@@ -156,14 +163,14 @@ void Console1073AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
 
     updateFilters();
 
-    float preampDb = *apvts.getRawParameterValue ("preamp");
+    float preampDb = readParam (apvts, "preamp", 6.0f);
     float driveLinear = juce::Decibels::decibelsToGain (preampDb * 0.65f);
     // Auto-compensación parcial para mantener el nivel manejable al empujar el previo
     float autoComp = juce::Decibels::decibelsToGain (-preampDb * 0.48f);
 
-    bool eqBypassed = *apvts.getRawParameterValue ("eqBypass") > 0.5f;
-    int hpfIndex = static_cast<int> (*apvts.getRawParameterValue ("hpf"));
-    float outputGain = juce::Decibels::decibelsToGain (*apvts.getRawParameterValue ("output"));
+    bool eqBypassed = readParam (apvts, "eqBypass", 0.0f) > 0.5f;
+    int hpfIndex = static_cast<int> (readParam (apvts, "hpf", 0.0f));
+    float outputGain = juce::Decibels::decibelsToGain (readParam (apvts, "output", 0.0f));
 
     juce::dsp::AudioBlock<float> block (buffer);
     juce::dsp::ProcessContextReplacing<float> context (block);
